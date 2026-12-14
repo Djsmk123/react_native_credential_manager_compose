@@ -1,158 +1,213 @@
-import RnCredentialManager from "../channel/channel";
-import { GoogleIdTokenCredential, type FetchOptions } from "../models/credentials";
-import { Platform } from "react-native";
-import { CredentialModel } from '../models/credentials';
+import RnCredentialManager from '../channel/channel';
+import {
+  CredentialModel,
+  CredentialType,
+  type FetchOptions,
+  type GoogleIdTokenCredential,
+  type PasskeyCreationOptions,
+  type PasskeyLoginOptions,
+} from '../models/credentials';
+import { toCredentialException } from '../models/errors';
+import { Platform } from 'react-native';
+
+const DEFAULT_FETCH_OPTIONS: FetchOptions = {
+  passKeyEnabled: true,
+  passwordBasedCredentialEnabled: true,
+  googleCredentialsEnabled: true,
+};
+
+/** Accepts either a ready-made JSON string or an options object. */
+function toRequestJson(
+  options: string | PasskeyLoginOptions | PasskeyCreationOptions | null
+): string | null {
+  if (options === null || options === undefined) {
+    return null;
+  }
+  return typeof options === 'string' ? options : JSON.stringify(options);
+}
+
+/** Runs a native call and rethrows any failure as a `CredentialException`. */
+async function call<T>(operation: () => Promise<T>): Promise<T> {
+  try {
+    return await operation();
+  } catch (error) {
+    throw toCredentialException(error);
+  }
+}
 
 /**
- * Checks if the credential manager is supported on the current platform.
- * 
- * @returns {boolean} - Returns true if the platform is Android, false otherwise.
+ * Whether the credential manager is available on this platform (Android and iOS).
  */
 function isSupported(): boolean {
-    return Platform.OS === 'android';
+  return Platform.OS === 'android' || Platform.OS === 'ios';
 }
 
+function assertSupported(): void {
+  if (!isSupported()) {
+    throw toCredentialException({
+      code: '103',
+      message: 'Platform not supported',
+    });
+  }
+}
 
 /**
- * Initializes the credential manager with the specified options.
- * 
- * @param {boolean} preferImmediatelyAvailableCredentials - Indicates whether to prefer credentials that are immediately available.
- * @param {string} [googleClientId] - Optional Google client ID for authentication.
- * @returns {Promise<any>} - A promise that resolves with the initialization result.
- * @throws {Error} - Throws an error if the platform is not supported (only Android is supported).
+ * Initializes the credential manager. Call this once before anything else.
+ *
+ * @param preferImmediatelyAvailableCredentials Prefer credentials that are available on the device
+ *   without extra prompts.
+ * @param googleClientId Google **web** OAuth client ID, required for Google Sign-In (Android).
+ * @throws {CredentialException} 103 on unsupported platforms, 101 if native initialization fails.
  */
 async function init(
-    preferImmediatelyAvailableCredentials: boolean,
-    googleClientId?: string,
-) {
-    try {
-        const platform = Platform.OS;
-        if (platform !== 'android') {
-            throw new Error("Platform not supported");
-        }
-        const res = await RnCredentialManager.init(preferImmediatelyAvailableCredentials, googleClientId);
-        return res;
-    } catch (error) {
-        throw error;
-    }
+  preferImmediatelyAvailableCredentials: boolean,
+  googleClientId?: string
+): Promise<string> {
+  assertSupported();
+  return call<string>(() =>
+    RnCredentialManager.init(
+      preferImmediatelyAvailableCredentials,
+      googleClientId ?? null
+    )
+  );
 }
 
 /**
- * Signs in with Google and retrieves the Google ID token credential.
- * 
- * @param {boolean} buttonFlow - Indicates whether to use the button flow for sign-in.
- * @returns {Promise<GoogleIdTokenCredential | null>} - A promise that resolves with the Google ID token credential or null if not available.
- * @throws {Error} - Throws an error if the sign-in process fails.
+ * Whether Google Play Services is available (Android). Always `true` on iOS. Call after `init`.
+ */
+async function isGmsAvailable(): Promise<boolean> {
+  assertSupported();
+  return call<boolean>(() => RnCredentialManager.isGmsAvailable());
+}
+
+/**
+ * Signs in with Google (Android only; rejects with code 103 on iOS).
+ *
+ * @param buttonFlow `true` for the "Sign in with Google" button flow, `false` for One Tap.
+ * @param nonce Optional nonce, e.g. one issued by your backend, for replay protection. A random
+ *   nonce is generated when omitted, but then you cannot verify it server-side.
+ * @throws {CredentialException} e.g. 503 (no `googleClientId`), 209 (no Play Services), 207
+ *   (no Google account).
  */
 async function signInWithGoogle(
-    buttonFlow: boolean
+  buttonFlow: boolean,
+  nonce?: string
 ): Promise<GoogleIdTokenCredential | null> {
-    try {
-        const credential = await RnCredentialManager.handleSignInWithGoogle(buttonFlow);
-        var parsedCredential = JSON.parse(credential);
-        return parsedCredential;
-    } catch (error) {
-        throw error;
-    }
+  assertSupported();
+  const credential = await call<string>(() =>
+    RnCredentialManager.handleSignInWithGoogle(buttonFlow, nonce ?? null)
+  );
+  return JSON.parse(credential);
 }
 
 /**
- * Creates a passkey credential based on the provided request JSON.
- * 
- * @param {string} requestJson - The JSON string containing the request data for creating a passkey.
- * @returns {Promise<any>} - A promise that resolves with the created passkey credential.
- * @throws {Error} - Throws an error if the passkey creation fails.
+ * Creates a passkey from a WebAuthn registration request.
+ *
+ * @param requestJson The registration options as a JSON string or object. `challenge` and
+ *   `user.id` must be Base64URL encoded.
+ * @returns The registration response as a WebAuthn JSON string to send to your server.
+ * @throws {CredentialException} 601 cancelled, 602 failed, 603 unavailable.
  */
 async function createPasskey(
-    requestJson: string,
-) {
-    try {
-        const res = await RnCredentialManager.getPasskeyCredential(requestJson);
-        return res;
-    } catch (error) {
-        throw error;
-    }
+  requestJson: string | PasskeyCreationOptions
+): Promise<string> {
+  assertSupported();
+  return call<string>(() =>
+    RnCredentialManager.getPasskeyCredential(toRequestJson(requestJson))
+  );
 }
 
 /**
- * Saves a password-based credential using the provided username and password.
- * 
- * @param {string} username - The username for the credential.
- * @param {string} password - The password for the credential.
- * @returns {Promise<void>} - A promise that resolves when the credential is saved.
- * @throws {Error} - Throws an error if the saving process fails.
+ * Saves a username and password (Android only; rejects with code 103 on iOS, where the system
+ * AutoFill handles passwords).
  */
 async function savePasswordBasedCredential(
-    username: string,
-    password: string,
+  username: string,
+  password: string
 ): Promise<void> {
-    try {
-        const res = await RnCredentialManager.savePasswordBasedCredential(username, password);
-        return res;
-    } catch (error) {
-        throw error;
-    }
+  assertSupported();
+  return call<void>(() =>
+    RnCredentialManager.savePasswordBasedCredential(username, password)
+  );
 }
-
-
 
 /**
- * Retrieves credentials based on the provided passkey options and fetch options.
- * 
- * @param {string | null} passKeyOptions - Optional passkey options for retrieving credentials.
- * @param {FetchOptions} fetchOptions - Options to enable or disable various credential types during retrieval.
- * @returns {Promise<CredentialModel | null>} - A promise that resolves with the retrieved credential model or null if not found.
- * @throws {Error} - Throws an error if the retrieval process fails.
+ * Retrieves credentials.
+ *
+ * @param passKeyOptions WebAuthn request options (object or JSON string) with `challenge`, `rpId`
+ *   and optionally `allowCredentials`. Required when `fetchOptions.passKeyEnabled` is set.
+ * @param fetchOptions Which credential types to request. iOS supports passkeys only.
+ * @returns The credential the user picked, or `null` if the platform returned nothing.
+ * @throws {CredentialException} e.g. 201 cancelled, 202 none found, 206 nothing enabled, 208
+ *   missing options.
  */
 async function getCredentials(
-    passKeyOptions: string | null,
-    fetchOptions: FetchOptions = { passKeyEnabled: true, passwordBasedCredentialEnabled: true, googleCredentialsEnabled: true }
+  passKeyOptions: string | PasskeyLoginOptions | null,
+  fetchOptions: FetchOptions = DEFAULT_FETCH_OPTIONS
 ): Promise<CredentialModel | null> {
-    try {
-        const res = await RnCredentialManager.getCredentials(passKeyOptions,
-            fetchOptions.passKeyEnabled,
-            fetchOptions.passwordBasedCredentialEnabled,
-            fetchOptions.googleCredentialsEnabled
-        );
-        const resJson = JSON.parse(res);
-
-        const credentialModel: CredentialModel = {
-            type: resJson.type,
-            passwordBasedCredential: null,
-            googleCredentials: null,
-            publicKeyCredential: null,
-        };
-
-        if (resJson.type === "PasswordCredentials") {
-            credentialModel.passwordBasedCredential = resJson.passwordCredentials;
-        } else if (resJson.type === "GoogleCredentials") {
-            credentialModel.googleCredentials = resJson.googleCredentials;
-        } else if (resJson.type === "PublicKeyCredentials") {
-            credentialModel.publicKeyCredential = resJson.publicKeyCredentials;
-        }
-
-        return credentialModel;
-    } catch (error) {
-        throw error;
-    }
+  assertSupported();
+  const res = await call<string | null>(() =>
+    RnCredentialManager.getCredentials(
+      toRequestJson(passKeyOptions),
+      fetchOptions.passKeyEnabled,
+      fetchOptions.passwordBasedCredentialEnabled,
+      fetchOptions.googleCredentialsEnabled
+    )
+  );
+  if (res === null || res === undefined) {
+    return null;
+  }
+  const resJson = JSON.parse(res);
+  return new CredentialModel(
+    resJson.type as CredentialType,
+    resJson.type === CredentialType.PasswordCredentials
+      ? resJson.passwordCredentials
+      : null,
+    resJson.type === CredentialType.GoogleCredentials
+      ? resJson.googleCredentials
+      : null,
+    resJson.type === CredentialType.PublicKeyCredentials
+      ? resJson.publicKeyCredentials
+      : null
+  );
 }
-async function logout() {
-    try {
-        const res = await RnCredentialManager.logout();
-        return res;
-    } catch (error) {
-        throw error;
-    }
+
+/**
+ * Prefetches a credential request so the next matching `getCredentials` call resolves faster.
+ * Works on Android 14+; resolves `false` elsewhere (older Android, iOS) and the normal flow is used.
+ * Call `getCredentials` afterwards with the same arguments.
+ */
+async function prepareCredentials(
+  passKeyOptions: string | PasskeyLoginOptions | null,
+  fetchOptions: FetchOptions = DEFAULT_FETCH_OPTIONS
+): Promise<boolean> {
+  assertSupported();
+  return call<boolean>(() =>
+    RnCredentialManager.prepareCredentials(
+      toRequestJson(passKeyOptions),
+      fetchOptions.passKeyEnabled,
+      fetchOptions.passwordBasedCredentialEnabled,
+      fetchOptions.googleCredentialsEnabled
+    )
+  );
+}
+
+/** Clears the credential state held by the provider (Android). A no-op on iOS. */
+async function logout(): Promise<string> {
+  assertSupported();
+  return call<string>(() => RnCredentialManager.logout());
 }
 
 // Exporting the CredentialManager object containing all the functions for external use.
 const instance = {
-    init,
-    signInWithGoogle,
-    createPasskey,
-    savePasswordBasedCredential,
-    getCredentials,
-    isSupported,
-    logout,
-}
+  init,
+  isGmsAvailable,
+  signInWithGoogle,
+  createPasskey,
+  savePasswordBasedCredential,
+  getCredentials,
+  prepareCredentials,
+  isSupported,
+  logout,
+};
 export default instance;

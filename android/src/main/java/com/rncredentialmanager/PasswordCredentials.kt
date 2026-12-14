@@ -1,6 +1,4 @@
 package com.rncredentialmanager
-import com.google.gson.Gson
-
 
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 
@@ -15,39 +13,29 @@ data class PasswordCredentials(
 )
 
 /**
- * Class representing a response from the Credential Manager.
+ * A response from the Credential Manager.
  * @property type The type of credential contained in the response.
- * @property passwordCredentials Password credentials if [type] is [CredentialType.PasswordCredentials].
- * @property googleCredentials Google credentials if [type] is [CredentialType.GoogleCredentials].
- * @property publicKeyCredentials Public key credentials if [type] is [CredentialType.PublicKeyCredentials].
+ * @property passwordCredentials Set when [type] is [CredentialType.PasswordCredentials].
+ * @property googleCredentials Set when [type] is [CredentialType.GoogleCredentials].
+ * @property publicKeyCredentials Raw WebAuthn JSON, set when [type] is [CredentialType.PublicKeyCredentials].
  */
 class CredentialManagerResponse(
   val type: CredentialType = CredentialType.PasswordCredentials,
   val passwordCredentials: PasswordCredentials? = null,
   val googleCredentials: GoogleIdTokenCredential? = null,
   val publicKeyCredentials: String? = null
-){
-  override fun toString(): String {
-    return Gson().toJson(this)
-  }
-}
+)
 
-/**
- * Enum class representing different types of credentials.
- * @see PasswordCredentials
- * @see GoogleIdTokenCredential
- * @see String
- */
+/** The kinds of credential a [CredentialManagerResponse] can carry. */
 enum class CredentialType {
   PasswordCredentials,
   GoogleCredentials,
   PublicKeyCredentials
 }
 
-data class CredentialMangerFetchOptions(
-  val passKeyEnabled: Boolean,
-  val googleSignInEnabled: Boolean,
-  val passwordBasedCredentialsEnabled: Boolean
-
-
+/** Which credential types a `getCredentials` request should ask for. */
+data class FetchOptions(
+  val passKeyOption: Boolean = true,
+  val googleCredential: Boolean = true,
+  val passwordCredential: Boolean = true
 )

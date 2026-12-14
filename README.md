@@ -1,25 +1,41 @@
-# Credential Manager
+# react-native-rn-credential-manager
 
-[Credential Manager](https://developer.android.com/jetpack/androidx/releases/credentials) is a Jetpack API that supports multiple sign-in methods, such as username and password, passkeys, and federated sign-in solutions (like Sign-in with Google) in a single API, simplifying integration for developers.
+Passkeys, passwords and Google Sign-In for React Native, built on the platform credential APIs:
 
-For users, Credential Manager unifies the sign-in interface across authentication methods, making it clearer and easier to sign into apps, regardless of the chosen method.
+| | Android | iOS |
+| --- | --- | --- |
+| Passkeys (create + sign in) | ✅ Android 11+ (API 30) ¹ | ✅ iOS 16+ |
+| `allowCredentials` filtering | ✅ | ✅ |
+| Password credentials | ✅ | ➖ system AutoFill (calls reject with `103`) |
+| Google Sign-In | ✅ | ➖ rejects with `103` |
+| `prepareCredentials` prefetch | ✅ Android 14+ | resolves `false` |
 
-> Note: This package is currently only supported for Android.
+¹ The native code rejects passkey creation on API 29 (Android 10) and below with code `603`.
 
-## Getting Started 
+This package shares its design, error codes and request format with the Flutter plugin
+[`credential_manager`](https://pub.dev/packages/credential_manager)
+([docs](https://djsmk123.github.io/flutter_credential_manager_compose/)), so a backend that works for one works for
+the other.
 
-Add the dependency to your `package.json` file:
+## Requirements
 
-```
-sh
+- React Native with autolinking (the example app uses 0.75)
+- Android: API 23+ (Android 6.0), `compileSdk` 36, Java 17, Kotlin 1.9+
+- iOS: whatever your React Native version requires to build; passkeys need iOS 16+ at runtime
+
+## Install
+
+```sh
 npm install react-native-rn-credential-manager
-
+# or
+yarn add react-native-rn-credential-manager
 ```
 
-## Setup Android
+iOS: `cd ios && pod install`.
 
-1. Add proguard rules:
-   Create or update `android/app/proguard-rules.pro`:
+## Android setup
+
+1. Add ProGuard rules in `android/app/proguard-rules.pro`:
 
    ```
    -if class androidx.credentials.CredentialManager
@@ -28,7 +44,7 @@ npm install react-native-rn-credential-manager
    }
    ```
 
-2. Update `android/app/build.gradle`:
+2. Reference them in `android/app/build.gradle`:
 
    ```gradle
    android {
@@ -41,83 +57,198 @@ npm install react-native-rn-credential-manager
    }
    ```
 
-## Usage in React Native
+3. **Digital Asset Links** (needed for passkeys). Host `https://yourdomain.com/.well-known/assetlinks.json`:
 
-1. Import the package:
-
-   ```javascript
-   import credentialManager from 'react-native-rn-credential-manager';
+   ```json
+   [
+     {
+       "relation": ["delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"],
+       "target": {
+         "namespace": "android_app",
+         "package_name": "your.package.name",
+         "sha256_cert_fingerprints": ["YOUR_APP_SIGNATURE_SHA256_HASH"]
+       }
+     }
+   ]
    ```
 
-2. Check if the platform is supported:
+4. **Google Sign-In** (optional). In the Google Cloud Console create an OAuth client of type **Android** (package
+   name + SHA-1) and a separate **Web application** client. Pass the *web* client ID as `googleClientId` to `init`.
 
-   ```javascript
-   if (credentialManager.instance.isSupported()) {
-     // Supported
+## iOS setup
+
+1. In Xcode: *Signing & Capabilities* → **+ Capability** → **Associated Domains**, and add
+   `webcredentials:yourdomain.com` (and `applinks:yourdomain.com` if you also use universal links).
+2. Host `https://yourdomain.com/.well-known/apple-app-site-association`:
+
+   ```json
+   {
+     "webcredentials": { "apps": ["TEAMID.your.bundle.identifier"] }
    }
    ```
 
-3. Initialize the Credential Manager:
+3. Passkeys need iCloud Keychain enabled on the device or simulator, and a passcode set.
 
-   ```javascript
-   await credentialManager.instance.init(
-     true, // preferImmediatelyAvailableCredentials
-     googleClientId // Optional for Google Sign-In
-   );
-   ```
+The pod links `AuthenticationServices` automatically. Only CocoaPods integration is provided (no Swift Package
+Manager manifest).
 
-4. Save credentials:
+## Usage
 
-   ```javascript
-   await credentialManager.instance.savePasswordBasedCredential(username, password);
-   ```
+```ts
+import credentialManager, { isCredentialException } from 'react-native-rn-credential-manager';
 
-5. Save Google credentials:
+const cm = credentialManager.instance;
 
-   ```javascript
-   const gCredential = await credentialManager.instance.signInWithGoogle(true);
-   ```
+if (cm.isSupported()) {
+  await cm.init(
+    true, // preferImmediatelyAvailableCredentials
+    GOOGLE_WEB_CLIENT_ID // optional, Android Google Sign-In
+  );
+}
+```
 
-6. Get saved credentials:
+### Passkeys
 
-   ```javascript
-   const credential = await credentialManager.instance.getCredentials(null, {
-     passKeyEnabled: true,
-     passwordBasedCredentialEnabled: true,
-     googleCredentialsEnabled: true,
-   });
-   ```
+Both platforms take the same WebAuthn JSON your server produces. `challenge` and `user.id` must be Base64URL.
 
-7. Logout:
+```ts
+// Register
+const registrationJson = await cm.createPasskey({
+  challenge: serverChallenge,
+  rp: { id: 'yourdomain.com', name: 'Your App' },
+  user: { id: base64UrlUserId, name: 'jane@example.com', displayName: 'Jane' },
+  pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+});
+// send registrationJson to your server
 
-   ```javascript
-   await credentialManager.instance.logout();
-   ```
+// Sign in
+const credential = await cm.getCredentials(
+  { challenge: serverChallenge, rpId: 'yourdomain.com', userVerification: 'required' },
+  { passKeyEnabled: true, passwordBasedCredentialEnabled: false, googleCredentialsEnabled: false }
+);
+console.log(credential?.publicKeyCredential);
+```
 
-## Additional Setup
+You can also pass the options as a JSON string, e.g. straight from your API response.
 
-- [Google Sign-In Setup (optional)](./google.md)
-- [Passkey Integration (optional)](./passkey.md)
+### Offer only a specific passkey (`allowCredentials`)
 
-## Error Handling
+By default the OS lists every passkey registered for your `rpId`. If your backend knows which one belongs to the
+account, restrict the picker:
 
-For detailed error codes and messages, see [Error Handler](./errors.md).
+```ts
+await cm.getCredentials({
+  challenge: serverChallenge,
+  rpId: 'yourdomain.com',
+  allowCredentials: [{ id: base64UrlCredentialId, type: 'public-key', transports: ['internal', 'hybrid'] }],
+});
+```
 
-## Properties and Methods
+### Prepare credentials (Android 14+)
 
-For a complete list of properties and methods, see [Properties and Methods](./methods.md).
+```ts
+// early, e.g. when the login screen mounts
+const prepared = await cm.prepareCredentials(options, fetchOptions);
 
-## Upcoming Features
+// later, with the same arguments, e.g. on button press
+const credential = await cm.getCredentials(options, fetchOptions);
+```
 
-- iOS Support
+`prepareCredentials` resolves `false` where it is unsupported; `getCredentials` then runs as normal.
+
+### Passwords (Android)
+
+```ts
+await cm.savePasswordBasedCredential('jane@example.com', 'hunter2');
+
+const credential = await cm.getCredentials(null, {
+  passKeyEnabled: false,
+  passwordBasedCredentialEnabled: true,
+  googleCredentialsEnabled: false,
+});
+console.log(credential?.passwordBasedCredential); // { username, password }
+```
+
+On iOS use the system AutoFill: give your `TextInput`s `textContentType="username"` / `"password"` (and
+`autoComplete`) and iOS offers to save and fill them.
+
+### Google Sign-In (Android)
+
+```ts
+if (await cm.isGmsAvailable()) {
+  const google = await cm.signInWithGoogle(
+    true, // true: "Sign in with Google" button flow, false: One Tap
+    nonceFromYourBackend // optional but recommended: lets your server verify the token's nonce
+  );
+}
+```
+
+### Logout
+
+```ts
+await cm.logout(); // clears credential state on Android; no-op on iOS
+```
+
+## API
+
+| Method | Android | iOS | Description |
+| --- | --- | --- | --- |
+| `isSupported()` | ✅ | ✅ | `true` on Android and iOS |
+| `init(prefer, googleClientId?)` | ✅ | ✅ | Must be called first |
+| `isGmsAvailable()` | ✅ | `true` | Google Play Services present |
+| `createPasskey(options)` | ✅ | ✅ | Returns the WebAuthn registration response (JSON string) |
+| `getCredentials(passKeyOptions, fetchOptions?)` | ✅ | passkeys only | Returns a `CredentialModel` or `null` |
+| `prepareCredentials(passKeyOptions, fetchOptions?)` | Android 14+ | `false` | Prefetch for a faster `getCredentials` |
+| `savePasswordBasedCredential(user, pass)` | ✅ | `103` | |
+| `signInWithGoogle(buttonFlow, nonce?)` | ✅ | `103` | |
+| `logout()` | ✅ | no-op | |
+
+## Error handling
+
+Every call rejects with a `CredentialException` that has a numeric `code`, `message` and optional `details`. The
+codes are identical on Android and iOS and match the Flutter plugin:
+
+```ts
+try {
+  await cm.getCredentials(options);
+} catch (e) {
+  if (isCredentialException(e)) {
+    if (e.code === 201) return; // user cancelled
+    if (e.code === 202) return startSignUp(); // no credentials
+    console.warn(e.code, e.message, e.details);
+  }
+}
+```
+
+| Code | Meaning |
+| --- | --- |
+| 101 | Initialization failure |
+| 103 | Not implemented on this platform |
+| 201 | Login cancelled |
+| 202 | No credentials found |
+| 204 | Login failed (iOS also uses this when the app is not associated with your domain) |
+| 206 | No credential fetch option enabled |
+| 207 | No Google account present (Android opens account settings) |
+| 208 | `passKeyOptions` is required for passkeys |
+| 209 | Google Play Services not available |
+| 301 / 302 | Saving credentials cancelled / failed |
+| 501 / 502 / 503 | Invalid Google token / invalid request / Google client not initialized |
+| 601 / 602 / 603 | Passkey cancelled / creation failed / unavailable |
+| 701 | Logout failed |
+
+## Migrating from 0.1.x
+
+- Failures are now `CredentialException` instances (still `Error` subclasses) with a numeric `code`.
+- `CredentialType` enum values changed to match what `getCredentials` actually returns
+  (`'PasswordCredentials'`, `'GoogleCredentials'`, `'PublicKeyCredentials'`).
+- `getCredentials` results are real objects now; if you worked around the old string output, remove that code.
+- `isSupported()` is `true` on iOS as well. Check the capability you need (passkeys vs passwords) per platform.
+- Raise your app's `minSdkVersion` to 23 and `compileSdk` to 36.
 
 ## Contributing
 
-Contributions are welcome! Please see the [Contributing Guidelines](CONTRIBUTING.md) for more details.
+See [CONTRIBUTING.md](CONTRIBUTING.md). The repository's example app exercises each flow.
 
-If you find this package useful, please:
-- Star it on GitHub
-- Tweet about it
-- Mention it in your blog posts
+## License
 
-For bug reports, feature requests, or questions, please open an issue on GitHub.
+MIT

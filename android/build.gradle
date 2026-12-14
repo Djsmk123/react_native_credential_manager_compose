@@ -8,7 +8,7 @@ buildscript {
   }
 
   dependencies {
-    classpath "com.android.tools.build:gradle:7.2.1"
+    classpath "com.android.tools.build:gradle:8.7.3"
     // noinspection DifferentKotlinGradleVersion
     classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
   }
@@ -77,8 +77,12 @@ android {
   }
 
   compileOptions {
-    sourceCompatibility JavaVersion.VERSION_1_8
-    targetCompatibility JavaVersion.VERSION_1_8
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+
+  kotlinOptions {
+    jvmTarget = "17"
   }
 }
 
@@ -96,14 +100,17 @@ dependencies {
   implementation "com.facebook.react:react-native:+"
   implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
   //jetpack credential Manager
-  implementation "androidx.credentials:credentials:1.2.2"
+  implementation "androidx.credentials:credentials:1.6.0"
   // optional - needed for credentials support from play services, for devices running
   // Android 13 and below.
-  implementation "androidx.credentials:credentials-play-services-auth:1.2.2"
+  implementation "androidx.credentials:credentials-play-services-auth:1.6.0"
   //For google sign in
   implementation "com.google.android.libraries.identity.googleid:googleid:1.1.1"
   //Co-routine
-  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3")
+  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+  // Google Play Services availability check (isGmsAvailable)
+  implementation "com.google.android.gms:play-services-base:18.9.0"
+  implementation "androidx.annotation:annotation:1.9.1"
   //Gson
   implementation 'com.google.code.gson:gson:2.10.1'
 
