@@ -22,7 +22,9 @@ the other.
 ## Requirements
 
 - React Native with autolinking (the example app uses 0.75)
-- Android: API 23+ (Android 6.0), `compileSdk` 36, Java 17, Kotlin 1.9+
+- Android: API 23+ (Android 6.0), Java 17, Kotlin 1.9+, and an app built with `compileSdk` 35+ and Android Gradle
+  Plugin 8.6+ (required by `androidx.credentials` 1.6.0). React Native 0.75 defaults to AGP 8.5 / `compileSdk` 34, so
+  older apps need to raise both.
 - iOS: whatever your React Native version requires to build; passkeys need iOS 16+ at runtime
 
 ## Install
@@ -265,7 +267,7 @@ try {
   (`'PasswordCredentials'`, `'GoogleCredentials'`, `'PublicKeyCredentials'`).
 - `getCredentials` results are real objects now; if you worked around the old string output, remove that code.
 - `isSupported()` is `true` on iOS and web as well. Check the capability you need (passkeys vs passwords) per platform.
-- Raise your app's `minSdkVersion` to 23 and `compileSdk` to 36.
+- Raise your app's `minSdkVersion` to 23, `compileSdk` to 35 or higher and Android Gradle Plugin to 8.6 or higher.
 
 ## Contributing
 
