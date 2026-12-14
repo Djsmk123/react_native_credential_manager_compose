@@ -25,10 +25,6 @@ buildscript {
     }
 }
 
-// androidx.credentials 1.6.0 needs compileSdk 35+. react-native-test-app defaults to 34, and its
-// `react.compileSdkVersion` property is passed to AGP as a String, which AGP rejects, so set the Integer here.
-ext.compileSdkVersion = 35
-
 allprojects {
     repositories {
         maven {
