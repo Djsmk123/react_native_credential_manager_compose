@@ -36,10 +36,12 @@ async function call<T>(operation: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Whether the credential manager is available on this platform (Android and iOS).
+ * Whether the credential manager is available on this platform (Android, iOS and web).
  */
 function isSupported(): boolean {
-  return Platform.OS === 'android' || Platform.OS === 'ios';
+  return (
+    Platform.OS === 'android' || Platform.OS === 'ios' || Platform.OS === 'web'
+  );
 }
 
 function assertSupported(): void {

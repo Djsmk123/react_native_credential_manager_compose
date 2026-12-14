@@ -41,16 +41,18 @@ beforeEach(() => {
 });
 
 describe('platform support', () => {
-  it('supports android and ios only', () => {
+  it('supports android, ios and web only', () => {
     expect(instance.isSupported()).toBe(true);
     Platform.OS = 'ios';
     expect(instance.isSupported()).toBe(true);
     Platform.OS = 'web';
+    expect(instance.isSupported()).toBe(true);
+    Platform.OS = 'windows';
     expect(instance.isSupported()).toBe(false);
   });
 
   it('rejects with code 103 on unsupported platforms', async () => {
-    Platform.OS = 'web';
+    Platform.OS = 'windows';
     await expect(instance.init(true)).rejects.toMatchObject({ code: 103 });
     expect(native.init).not.toHaveBeenCalled();
   });

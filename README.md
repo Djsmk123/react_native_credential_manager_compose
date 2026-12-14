@@ -1,16 +1,18 @@
 # react-native-rn-credential-manager
 
-Passkeys, passwords and Google Sign-In for React Native, built on the platform credential APIs:
+Passkeys, passwords and Google Sign-In for React Native on Android, iOS and the web, built on the platform credential APIs:
 
-| | Android | iOS |
-| --- | --- | --- |
-| Passkeys (create + sign in) | ✅ Android 11+ (API 30) ¹ | ✅ iOS 16+ |
-| `allowCredentials` filtering | ✅ | ✅ |
-| Password credentials | ✅ | ➖ system AutoFill (calls reject with `103`) |
-| Google Sign-In | ✅ | ➖ rejects with `103` |
-| `prepareCredentials` prefetch | ✅ Android 14+ | resolves `false` |
+| | Android | iOS | Web (`react-native-web`) |
+| --- | --- | --- | --- |
+| Passkeys (create + sign in) | ✅ Android 11+ (API 30) ¹ | ✅ iOS 16+ | ✅ WebAuthn |
+| `allowCredentials` filtering | ✅ | ✅ | ✅ |
+| Password credentials | ✅ | ➖ system AutoFill (calls reject with `103`) | save only, Chromium ² |
+| Google Sign-In | ✅ | ➖ rejects with `103` | ✅ Google Identity Services / FedCM |
+| `prepareCredentials` prefetch | ✅ Android 14+ | resolves `false` | resolves `false` |
 
 ¹ The native code rejects passkey creation on API 29 (Android 10) and below with code `603`.
+² Saving uses the Credential Management API (Chromium-based browsers). `getCredentials` on the web returns passkeys
+and Google only, like the Flutter web plugin.
 
 This package shares its design, error codes and request format with the Flutter plugin
 [`credential_manager`](https://pub.dev/packages/credential_manager)
@@ -92,6 +94,22 @@ iOS: `cd ios && pod install`.
 The pod links `AuthenticationServices` automatically. Only CocoaPods integration is provided (no Swift Package
 Manager manifest).
 
+## Web setup
+
+Nothing to install or add to `index.html`: the web implementation is TypeScript in this package and loads Google
+Identity Services itself when you use Google Sign-In. It is selected automatically by bundlers that resolve the
+`.web` platform extension (`react-native-web` with Metro, webpack, Vite or Expo web).
+
+- Serve the app over **HTTPS** (or `http://localhost` in development); WebAuthn requires a secure context.
+- Use your site's domain (or `localhost`) as `rpId`.
+- **Google Sign-In:** create a Google **Web application** OAuth client, add every origin you run from (for example
+  `http://localhost:8081` and `https://yourdomain.com`) under *Authorized JavaScript origins*, and pass the client ID
+  as `googleClientId` to `init`. The origin must match exactly, with no trailing slash. The button flow
+  (`signInWithGoogle(true)`) must be called directly from a user gesture such as a button press.
+- Browser support follows the underlying APIs: passkeys in current Chrome, Edge, Safari and Firefox; the full
+  FedCM-backed Google experience on Chromium (Chrome/Edge 108+), with Google's standard flow elsewhere.
+- On the web, the `conditionalUI: true` passkey option shows passkeys in the browser's autofill UI.
+
 ## Usage
 
 ```ts
@@ -172,9 +190,10 @@ console.log(credential?.passwordBasedCredential); // { username, password }
 On iOS use the system AutoFill: give your `TextInput`s `textContentType="username"` / `"password"` (and
 `autoComplete`) and iOS offers to save and fill them.
 
-### Google Sign-In (Android)
+### Google Sign-In (Android and web)
 
 ```ts
+// isGmsAvailable() is always true on the web
 if (await cm.isGmsAvailable()) {
   const google = await cm.signInWithGoogle(
     true, // true: "Sign in with Google" button flow, false: One Tap
@@ -191,9 +210,12 @@ await cm.logout(); // clears credential state on Android; no-op on iOS
 
 ## API
 
+The Web column of the support table above applies to every method below; web behaves like Android except where
+noted there.
+
 | Method | Android | iOS | Description |
 | --- | --- | --- | --- |
-| `isSupported()` | ✅ | ✅ | `true` on Android and iOS |
+| `isSupported()` | ✅ | ✅ | `true` on Android, iOS and web |
 | `init(prefer, googleClientId?)` | ✅ | ✅ | Must be called first |
 | `isGmsAvailable()` | ✅ | `true` | Google Play Services present |
 | `createPasskey(options)` | ✅ | ✅ | Returns the WebAuthn registration response (JSON string) |
@@ -242,7 +264,7 @@ try {
 - `CredentialType` enum values changed to match what `getCredentials` actually returns
   (`'PasswordCredentials'`, `'GoogleCredentials'`, `'PublicKeyCredentials'`).
 - `getCredentials` results are real objects now; if you worked around the old string output, remove that code.
-- `isSupported()` is `true` on iOS as well. Check the capability you need (passkeys vs passwords) per platform.
+- `isSupported()` is `true` on iOS and web as well. Check the capability you need (passkeys vs passwords) per platform.
 - Raise your app's `minSdkVersion` to 23 and `compileSdk` to 36.
 
 ## Contributing

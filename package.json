@@ -1,7 +1,7 @@
 {
   "name": "react-native-rn-credential-manager",
   "version": "0.2.0",
-  "description": "React Native credential manager: passkeys, passwords and Google Sign-In on Android (Jetpack Credential Manager) and passkeys on iOS",
+  "description": "React Native credential manager: passkeys, passwords and Google Sign-In on Android (Jetpack Credential Manager) and passkeys on iOS and the web",
   "source": "./src/index.tsx",
   "main": "./lib/commonjs/index.js",
   "module": "./lib/module/index.js",
@@ -48,6 +48,7 @@
     "react-native",
     "ios",
     "android",
+    "web",
     "passkeys",
     "webauthn",
     "credential-manager",
