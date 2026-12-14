@@ -41,6 +41,10 @@ const credentials = { get: jest.fn(), create: jest.fn(), store: jest.fn() };
 let originalNavigator: PropertyDescriptor | undefined;
 
 beforeAll(() => {
+  // Browsers (and Node 20+) expose a global `crypto`; Node 18, which CI uses, does not.
+  if (!g.crypto) {
+    g.crypto = require('crypto').webcrypto;
+  }
   originalNavigator = Object.getOwnPropertyDescriptor(g, 'navigator');
 });
 
