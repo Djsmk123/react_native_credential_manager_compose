@@ -19,9 +19,6 @@ buildscript {
         getReactNativeDependencies().each { dependency ->
             classpath(dependency)
         }
-        // androidx.credentials 1.6.0 (used by this library) requires AGP 8.6 or newer; React Native 0.75
-        // defaults to 8.5. Gradle resolves the higher version.
-        classpath("com.android.tools.build:gradle:8.6.1")
     }
 }
 

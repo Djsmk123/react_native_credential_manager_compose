@@ -92,6 +92,10 @@ repositories {
 }
 
 def kotlin_version = getExtOrDefault("kotlinVersion")
+// Defaults to 1.3.0 so the library builds with the Kotlin 1.9 / compileSdk 34 toolchain of React Native 0.7x apps.
+// Apps on a newer toolchain, or that also use a library depending on androidx.credentials 1.5+, can set
+// `credentialsVersion = "1.6.0"` in the root project's `ext` block to compile against the same version.
+def credentialsVersion = getExtOrDefault("credentialsVersion")
 
 dependencies {
   // For < 0.71, this will be from the local maven repo
@@ -100,17 +104,16 @@ dependencies {
   implementation "com.facebook.react:react-native:+"
   implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
   //jetpack credential Manager
-  implementation "androidx.credentials:credentials:1.6.0"
+  implementation "androidx.credentials:credentials:$credentialsVersion"
   // optional - needed for credentials support from play services, for devices running
   // Android 13 and below.
-  implementation "androidx.credentials:credentials-play-services-auth:1.6.0"
+  implementation "androidx.credentials:credentials-play-services-auth:$credentialsVersion"
   //For google sign in
   implementation "com.google.android.libraries.identity.googleid:googleid:1.1.1"
   //Co-routine
-  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
   // Google Play Services availability check (isGmsAvailable)
   implementation "com.google.android.gms:play-services-base:18.9.0"
-  implementation "androidx.annotation:annotation:1.9.1"
   //Gson
   implementation 'com.google.code.gson:gson:2.10.1'
 

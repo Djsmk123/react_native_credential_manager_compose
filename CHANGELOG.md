@@ -22,7 +22,8 @@ Brings the package in line with the Flutter `credential_manager` 5.1 plugin and 
 - `passKeyOptions` and `createPasskey` accept either a JSON string (as before) or a typed options object.
 
 ### Changed
-- `androidx.credentials` 1.2.2 → 1.6.0, Kotlin 1.9, Java/JVM 17, minimum Android API 23. Apps must build with `compileSdk` 35+ and Android Gradle Plugin 8.6+.
+- `androidx.credentials` 1.2.2 → 1.3.0 (adds `prepareGetCredential`), overridable with `ext.credentialsVersion` (for
+  example `1.6.0`, which needs `compileSdk` 35+, AGP 8.6+ and Kotlin 2.0+). Java/JVM 17, minimum Android API 23.
 - `getCredentials` now returns real nested objects for `passwordCredentials`, `googleCredentials` and
   `publicKeyCredentials` (previously these were Kotlin `toString()` output and could not be parsed).
 - `CredentialType` enum values now match the strings the native layer returns (`'PasswordCredentials'`, ...).
