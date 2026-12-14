@@ -37,7 +37,7 @@ class RnCredentialManagerModule(reactContext: ReactApplicationContext) :
    * @param googleClientId The Google **web** client ID, required for Google Sign-In (optional).
    */
   @ReactMethod
-  fun init(
+  fun initialize(
     preferImmediatelyAvailableCredentials: Boolean,
     googleClientId: String?,
     promise: Promise
@@ -50,7 +50,15 @@ class RnCredentialManagerModule(reactContext: ReactApplicationContext) :
     }
   }
 
-  /** Whether Google Play Services was available when [init] ran. */
+  /** Alias of [initialize], kept for apps that call the native module directly. */
+  @ReactMethod
+  fun init(
+    preferImmediatelyAvailableCredentials: Boolean,
+    googleClientId: String?,
+    promise: Promise
+  ) = initialize(preferImmediatelyAvailableCredentials, googleClientId, promise)
+
+  /** Whether Google Play Services was available when [initialize] ran. */
   @ReactMethod
   fun isGmsAvailable(promise: Promise) {
     promise.resolve(utils.getIsGmsAvailable())

@@ -1,13 +1,12 @@
 #import <React/RCTBridgeModule.h>
 
-// `init` is remapped to `initialize:` because `init`-prefixed selectors are reserved by ARC.
 @interface RCT_EXTERN_MODULE(RnCredentialManager, NSObject)
 
-RCT_EXTERN_REMAP_METHOD(init,
-                        initialize:(BOOL)preferImmediatelyAvailableCredentials
-                        googleClientId:(NSString *)googleClientId
-                        resolver:(RCTPromiseResolveBlock)resolve
-                        rejecter:(RCTPromiseRejectBlock)reject)
+// Named `initialize` (not `init`): `init`-prefixed selectors are reserved by ARC.
+RCT_EXTERN_METHOD(initialize:(BOOL)preferImmediatelyAvailableCredentials
+                  googleClientId:(NSString *)googleClientId
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
 
 RCT_EXTERN_METHOD(isGmsAvailable:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)

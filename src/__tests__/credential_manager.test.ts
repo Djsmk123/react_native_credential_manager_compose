@@ -8,7 +8,7 @@ import credentialManager, {
 jest.mock('../channel/channel', () => ({
   __esModule: true,
   default: {
-    init: jest.fn(),
+    initialize: jest.fn(),
     isGmsAvailable: jest.fn(),
     handleSignInWithGoogle: jest.fn(),
     getPasskeyCredential: jest.fn(),
@@ -20,7 +20,7 @@ jest.mock('../channel/channel', () => ({
 }));
 
 type NativeMocks = Record<
-  | 'init'
+  | 'initialize'
   | 'isGmsAvailable'
   | 'handleSignInWithGoogle'
   | 'getPasskeyCredential'
@@ -54,17 +54,17 @@ describe('platform support', () => {
   it('rejects with code 103 on unsupported platforms', async () => {
     Platform.OS = 'windows';
     await expect(instance.init(true)).rejects.toMatchObject({ code: 103 });
-    expect(native.init).not.toHaveBeenCalled();
+    expect(native.initialize).not.toHaveBeenCalled();
   });
 });
 
 describe('init', () => {
   it('forwards arguments, passing null for a missing client id', async () => {
-    native.init.mockResolvedValue('Initialization successful');
+    native.initialize.mockResolvedValue('Initialization successful');
     await instance.init(true);
-    expect(native.init).toHaveBeenCalledWith(true, null);
+    expect(native.initialize).toHaveBeenCalledWith(true, null);
     await instance.init(false, 'client-id');
-    expect(native.init).toHaveBeenLastCalledWith(false, 'client-id');
+    expect(native.initialize).toHaveBeenLastCalledWith(false, 'client-id');
   });
 });
 

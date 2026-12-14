@@ -201,7 +201,7 @@ describe('web getCredentials', () => {
         },
       },
     };
-    await webModule.init(false, 'client-id');
+    await webModule.initialize(false, 'client-id');
     const result = JSON.parse(
       await webModule.getCredentials(options, true, false, true)
     );
@@ -228,7 +228,7 @@ describe('web getCredentials', () => {
         },
       },
     };
-    await webModule.init(false, 'client-id');
+    await webModule.initialize(false, 'client-id');
     await expect(
       webModule.getCredentials(options, true, false, true)
     ).rejects.toMatchObject({ code: 201 });
@@ -267,7 +267,7 @@ describe('web misc', () => {
   });
 
   it('Google sign-in without a client id rejects with 503', async () => {
-    await webModule.init(false, null);
+    await webModule.initialize(false, null);
     await expect(
       webModule.handleSignInWithGoogle(false, null)
     ).rejects.toMatchObject({ code: 503 });

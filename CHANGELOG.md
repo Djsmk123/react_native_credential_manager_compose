@@ -32,6 +32,9 @@ Brings the package in line with the Flutter `credential_manager` 5.1 plugin and 
 - `isSupported()` returns `true` on Android, iOS and web.
 
 ### Fixed
+- The native module's initializer is now exported as `initialize` on every platform (the JavaScript `init()` is
+  unchanged). `init` is kept as an alias on Android and web; iOS cannot export it because ARC reserves `init`-prefixed
+  selectors.
 - Native methods are now public so the React Native bridge can always find them.
 - Package metadata (repository, issues, homepage, podspec source) pointed at a non-existent repository.
 

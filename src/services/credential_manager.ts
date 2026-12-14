@@ -67,7 +67,7 @@ async function init(
 ): Promise<string> {
   assertSupported();
   return call<string>(() =>
-    RnCredentialManager.init(
+    RnCredentialManager.initialize(
       preferImmediatelyAvailableCredentials,
       googleClientId ?? null
     )

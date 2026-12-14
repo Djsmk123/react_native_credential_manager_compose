@@ -101,7 +101,7 @@ async function getPasskey(
  * Password retrieval is not part of the unified call on the web.
  */
 const WebCredentialManager = {
-  async init(prefer: boolean, clientId: string | null): Promise<string> {
+  async initialize(prefer: boolean, clientId: string | null): Promise<string> {
     if (typeof navigator === 'undefined' || !navigator.credentials) {
       throw new CredentialException(
         101,
@@ -112,6 +112,11 @@ const WebCredentialManager = {
     preferImmediatelyAvailableCredentials = prefer;
     googleClientId = clientId;
     return 'Initialization successful';
+  },
+
+  /** Alias of `initialize`, matching the Android module. */
+  init(prefer: boolean, clientId: string | null): Promise<string> {
+    return WebCredentialManager.initialize(prefer, clientId);
   },
 
   async isGmsAvailable(): Promise<boolean> {
