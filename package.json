@@ -150,7 +150,8 @@
   },
   "eslintIgnore": [
     "node_modules/",
-    "lib/"
+    "lib/",
+    "example/web/dist/"
   ],
   "prettier": {
     "quoteProps": "consistent",

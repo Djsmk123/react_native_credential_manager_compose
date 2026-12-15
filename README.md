@@ -118,6 +118,23 @@ Identity Services itself when you use Google Sign-In. It is selected automatical
   FedCM-backed Google experience on Chromium (Chrome/Edge 108+), with Google's standard flow elsewhere.
 - On the web, the `conditionalUI: true` passkey option shows passkeys in the browser's autofill UI.
 
+### Try it in a browser
+
+The repo includes a small web test page (Vite + `react-native-web`) that runs the real library source:
+
+```sh
+yarn install
+yarn workspace react-native-rn-credential-manager-example web      # dev server, http://localhost:5173
+yarn workspace react-native-rn-credential-manager-example build:web # static build in example/web/dist
+```
+
+Open `http://localhost:5173` (WebAuthn works on `localhost` over plain HTTP; any other host needs HTTPS and
+`rpId` must match the page's domain). The page lets you run `init`, register a passkey, sign in with any passkey or
+only the one just created (`allowCredentials`), save a password, and try Google Sign-In once you paste a Web client ID
+with `http://localhost:5173` added as an authorized JavaScript origin. Results and errors (with their numeric codes)
+are listed on the page. No server is needed; challenges are generated in the browser, so this checks the browser
+flow, not server-side verification.
+
 ## Usage
 
 ```ts
