@@ -175,11 +175,13 @@ const WebCredentialManager = {
     passwordBasedCredentialEnabled: boolean,
     googleCredentialsEnabled: boolean
   ): Promise<string> {
-    if (!(
-      passKeyEnabled ||
-      passwordBasedCredentialEnabled ||
-      googleCredentialsEnabled
-    )) {
+    if (
+      !(
+        passKeyEnabled ||
+        passwordBasedCredentialEnabled ||
+        googleCredentialsEnabled
+      )
+    ) {
       throw new CredentialException(
         206,
         'Credential fetch options are not enabled',
