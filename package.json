@@ -1,7 +1,7 @@
 {
   "name": "react-native-rn-credential-manager",
-  "version": "0.1.0",
-  "description": "react native plugin for jetpack compose credential manager",
+  "version": "0.2.0",
+  "description": "React Native credential manager: passkeys, passwords and Google Sign-In on Android (Jetpack Credential Manager) and passkeys on iOS and the web",
   "source": "./src/index.tsx",
   "main": "./lib/commonjs/index.js",
   "module": "./lib/module/index.js",
@@ -47,18 +47,23 @@
   "keywords": [
     "react-native",
     "ios",
-    "android"
+    "android",
+    "web",
+    "passkeys",
+    "webauthn",
+    "credential-manager",
+    "google-sign-in"
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Djsmk123/react-native-rn-credential-manager.git"
+    "url": "git+https://github.com/Djsmk123/react_native_credential_manager_compose.git"
   },
   "author": "djsmk123 <djsmk123@gmail.com> (https://github.com/Djsmk123)",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/Djsmk123/react-native-rn-credential-manager/issues"
+    "url": "https://github.com/Djsmk123/react_native_credential_manager_compose/issues"
   },
-  "homepage": "https://github.com/Djsmk123/react-native-rn-credential-manager#readme",
+  "homepage": "https://github.com/Djsmk123/react_native_credential_manager_compose#readme",
   "publishConfig": {
     "registry": "https://registry.npmjs.org/"
   },
@@ -145,7 +150,8 @@
   },
   "eslintIgnore": [
     "node_modules/",
-    "lib/"
+    "lib/",
+    "example/web/dist/"
   ],
   "prettier": {
     "quoteProps": "consistent",

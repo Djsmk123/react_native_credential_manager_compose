@@ -1,22 +1,24 @@
 package com.rncredentialmanager
 
 import android.content.Context
-import com.google.gson.Gson
-
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.gson.Gson
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
- * RnCredentialManagerModule is responsible for managing credentials in React Native.
- * It provides methods for initializing the credential manager, saving password-based credentials,
- * and retrieving saved credentials.
+ * React Native bridge for the Jetpack Credential Manager.
+ *
+ * Every method resolves its [Promise] exactly once. Failures are rejected with the numeric
+ * [CredentialManagerExceptions.code] (as a string) as the error code, matching the codes used by
+ * the Flutter `credential_manager` plugin.
  */
 class RnCredentialManagerModule(reactContext: ReactApplicationContext) :
   ReactContextBaseJavaModule(reactContext) {
@@ -24,191 +26,192 @@ class RnCredentialManagerModule(reactContext: ReactApplicationContext) :
   private val utils = CredentialManagerUtils()
   private val mainScope = CoroutineScope(Dispatchers.Main)
   private val context: Context = reactApplicationContext
+  private val gson = Gson()
 
   override fun getName(): String = NAME
 
   /**
-   * Initializes the credential manager with the given preferences.
+   * Initializes the credential manager.
    *
    * @param preferImmediatelyAvailableCredentials Whether to prefer immediately available credentials.
-   * @param googleClientId The Google Client ID for authentication (optional).
-   * @param promise A Promise to resolve or reject based on the initialization result.
+   * @param googleClientId The Google **web** client ID, required for Google Sign-In (optional).
    */
   @ReactMethod
-  fun init(
+  fun initialize(
     preferImmediatelyAvailableCredentials: Boolean,
     googleClientId: String?,
     promise: Promise
   ) {
     try {
       val (exception, message) = utils.initialize(preferImmediatelyAvailableCredentials, googleClientId, context)
-      exception?.let {
-        promise.reject(it.code.toString(), it.message)
-      } ?: promise.resolve(message)
+      exception?.let { promise.rejectWith(it) } ?: promise.resolve(message)
     } catch (e: Exception) {
       promise.reject("INIT_ERROR", "Failed to initialize: ${e.message}", e)
     }
   }
 
-  /**
-   * Saves password-based credentials.
-   *
-   * @param username The username to save.
-   * @param password The password to save.
-   * @param promise A Promise to resolve or reject based on the save operation result.
-   */
+  /** Alias of [initialize], kept for apps that call the native module directly. */
   @ReactMethod
-  fun savePasswordBasedCredential(
-    username: String,
-    password: String,
+  fun init(
+    preferImmediatelyAvailableCredentials: Boolean,
+    googleClientId: String?,
     promise: Promise
-  ) {
-    mainScope.launch {
-      try {
-        withContext(Dispatchers.Main) {
-          val activity = currentActivity ?: throw IllegalStateException("Current activity is null")
-          val (exception, message) = utils.savePasswordCredentials(username, password, activity)
+  ) = initialize(preferImmediatelyAvailableCredentials, googleClientId, promise)
 
-          exception?.let {
-            promise.reject(it.code.toString(), it.message, Exception(it.details))
-          } ?: promise.resolve(message)
-        }
-      } catch (e: Exception) {
-        promise.reject("SAVE_CREDENTIAL_ERROR", "Failed to save credentials: ${e.message}", e)
-      }
+  /** Whether Google Play Services was available when [initialize] ran. */
+  @ReactMethod
+  fun isGmsAvailable(promise: Promise) {
+    promise.resolve(utils.getIsGmsAvailable())
+  }
+
+  /** Saves a username/password pair. */
+  @ReactMethod
+  fun savePasswordBasedCredential(username: String, password: String, promise: Promise) {
+    launchWithActivity(promise, "SAVE_CREDENTIAL_ERROR") { activity ->
+      val (exception, message) = utils.savePasswordCredentials(username, password, activity)
+      exception?.let { promise.rejectWith(it) } ?: promise.resolve(message)
     }
   }
 
   /**
-   * Retrieves saved password credentials.
+   * Retrieves credentials.
    *
-   * @param passKeyOptions JSON string containing options for passkey retrieval (optional).
-   * @param promise A Promise to resolve with the retrieved credentials or reject if an error occurs.
+   * @param passKeyOptions WebAuthn request JSON (`challenge`, `rpId`, optional `allowCredentials`, ...).
    */
   @ReactMethod
-  private fun getCredentials(
+  fun getCredentials(
     passKeyOptions: String?,
     passKeyEnabled: Boolean,
     passwordBasedCredentialEnabled: Boolean,
     googleCredentialsEnabled: Boolean,
-    promise: Promise,
+    promise: Promise
+  ) {
+    launchWithActivity(promise, "GET_CREDENTIALS_ERROR") { activity ->
+      val (exception, credentials) = utils.getPasswordCredentials(
+        activity,
+        passKeyOptions,
+        FetchOptions(
+          passKeyOption = passKeyEnabled,
+          googleCredential = googleCredentialsEnabled,
+          passwordCredential = passwordBasedCredentialEnabled
+        )
+      )
+      if (exception != null) {
+        promise.rejectWith(exception)
+      } else {
+        promise.resolve(credentials?.let { credentialResponseJson(it) })
+      }
+    }
+  }
 
+  /**
+   * Prefetches a credential request (Android 14+) so the next matching [getCredentials] is faster.
+   * Resolves `false` on unsupported OS versions.
+   */
+  @ReactMethod
+  fun prepareCredentials(
+    passKeyOptions: String?,
+    passKeyEnabled: Boolean,
+    passwordBasedCredentialEnabled: Boolean,
+    googleCredentialsEnabled: Boolean,
+    promise: Promise
   ) {
     mainScope.launch {
       try {
-        withContext(Dispatchers.Main) {
-          val activity = currentActivity ?: throw IllegalStateException("Current activity is null")
-          val (exception, credentials) = utils.getPasswordCredentials(activity, passKeyOptions,
-            credentialMangerFetchOptions = CredentialMangerFetchOptions(
-              passKeyEnabled = passKeyEnabled,
-              googleSignInEnabled = googleCredentialsEnabled,
-              passwordBasedCredentialsEnabled = passwordBasedCredentialEnabled
-            )
+        val (exception, prepared) = utils.prepareCredentials(
+          passKeyOptions,
+          FetchOptions(
+            passKeyOption = passKeyEnabled,
+            googleCredential = googleCredentialsEnabled,
+            passwordCredential = passwordBasedCredentialEnabled
           )
-
-          exception?.let {
-            promise.reject(it.code.toString(), it.message)
-          } ?: promise.resolve(
-            credentials?.let { credentialResponseBuild(it) }?.let { mapToJson(it) }
-          )
-        }
+        )
+        exception?.let { promise.rejectWith(it) } ?: promise.resolve(prepared)
       } catch (e: Exception) {
-        promise.reject("GET_CREDENTIALS_ERROR", "Failed to retrieve credentials: ${e.message}", e)
+        promise.reject("PREPARE_CREDENTIALS_ERROR", "Failed to prepare credentials: ${e.message}", e)
       }
     }
   }
+
+  /**
+   * Google Sign-In.
+   *
+   * @param useButtonFlow `true` for the "Sign in with Google" button flow, `false` for One Tap.
+   * @param nonce Optional caller-supplied nonce for replay protection; a random one is used if null.
+   */
   @ReactMethod
-  fun handleSignInWithGoogle(
-    useButtonFlow: Boolean,
-    promise: Promise
-  ){
-    mainScope.launch {
-      try {
-        withContext(Dispatchers.Main) {
-          val activity = currentActivity ?: throw IllegalStateException("Current activity is null")
-          val (exception, message) = utils.saveGoogleCredentials(
-            useButtonFlow = useButtonFlow,
-            context = activity
-          )
-
-          exception?.let {
-            promise.reject(it.code.toString(), it.message)
-          } ?: promise.resolve(
-            mapToJson(googleResponseBuild(message))
-          )
-        }
-      } catch (e: Exception) {
-        promise.reject("SIGN_IN_WITH_GOOGLE_ERROR", "Failed to sign in with Google: ${e.message}", e)
-      }
-    }
-
-  }
-
-  private fun googleResponseBuild(
-    message: GoogleIdTokenCredential?
-  ): Map<String, String?>
-  {
-    return mapOf(
-      "email" to message?.id,
-      "idToken" to message?.idToken,
-      "displayName" to message?.displayName,
-      "familyName" to message?.familyName,
-      "givenName" to message?.givenName,
-      "profilePictureUri" to message?.profilePictureUri?.toString(),
-      "phoneNumber" to message?.phoneNumber,
-      "type" to message?.type,
-    )
-  }
-  private fun mapToJson(map: Map<String, String?>): String {
-    return Gson().toJson(map)
-  }
-  private fun credentialResponseBuild(
-    message: CredentialManagerResponse
-  ): Map<String, String?>
-  {
-    return mapOf(
-      "type" to message.type.toString(),
-      "passwordCredentials" to message.passwordCredentials.toString(),
-      "googleCredentials" to googleResponseBuild(message.googleCredentials).toString(),
-      "publicKeyCredentials" to message.publicKeyCredentials.toString()
-    )
-  }
-
-  @ReactMethod
-  fun getPasskeyCredential(
-    passKeyOptions: String,
-    promise: Promise
-  ){
-    mainScope.launch {
-      try {
-        withContext(Dispatchers.Main) {
-          val activity = currentActivity ?: throw IllegalStateException("Current activity is null")
-          val (exception, credentials) = utils.savePasskeyCredentials(context=activity, requestJson =passKeyOptions)
-          exception?.let {
-            promise.reject(it.code.toString(), it.message)
-          } ?: promise.resolve(credentials)
-        }
-      } catch (e: Exception) {
-        promise.reject("GET_PASSKEY_CREDENTIALS_ERROR", "Failed to retrieve credentials: ${e.message}", e)
-      }
+  fun handleSignInWithGoogle(useButtonFlow: Boolean, nonce: String?, promise: Promise) {
+    launchWithActivity(promise, "SIGN_IN_WITH_GOOGLE_ERROR") { activity ->
+      val (exception, credential) = utils.saveGoogleCredentials(
+        useButtonFlow = useButtonFlow,
+        nonce = nonce,
+        context = activity
+      )
+      exception?.let { promise.rejectWith(it) } ?: promise.resolve(gson.toJson(googleResponse(credential)))
     }
   }
+
+  /** Creates a passkey from a WebAuthn registration request JSON. */
   @ReactMethod
-  private  fun logout(
-    promise: Promise
-  ){
+  fun getPasskeyCredential(passKeyOptions: String, promise: Promise) {
+    launchWithActivity(promise, "CREATE_PASSKEY_ERROR") { activity ->
+      val (exception, credentials) = utils.savePasskeyCredentials(context = activity, requestJson = passKeyOptions)
+      exception?.let { promise.rejectWith(it) } ?: promise.resolve(credentials)
+    }
+  }
+
+  /** Clears the credential state held by the provider. */
+  @ReactMethod
+  fun logout(promise: Promise) {
     mainScope.launch {
       try {
-        withContext(Dispatchers.Main) {
-          val (exception, message) = utils.logout()
-          exception?.let {
-            promise.reject(it.code.toString(), it.message)
-          } ?: promise.resolve(message)
-        }
+        val (exception, message) = utils.logout()
+        exception?.let { promise.rejectWith(it) } ?: promise.resolve(message)
       } catch (e: Exception) {
         promise.reject("LOGOUT_ERROR", "Failed to logout: ${e.message}", e)
       }
     }
+  }
+
+  /** Runs [block] on the main thread with the current Activity, rejecting the promise on any failure. */
+  private fun launchWithActivity(
+    promise: Promise,
+    fallbackCode: String,
+    block: suspend (android.app.Activity) -> Unit
+  ) {
+    mainScope.launch {
+      try {
+        val activity = currentActivity ?: throw IllegalStateException("Current activity is null")
+        block(activity)
+      } catch (e: Exception) {
+        promise.reject(fallbackCode, "$fallbackCode: ${e.message}", e)
+      }
+    }
+  }
+
+  private fun Promise.rejectWith(exception: CredentialManagerExceptions) {
+    reject(exception.code.toString(), exception.message, Exception(exception.details))
+  }
+
+  private fun googleResponse(credential: GoogleIdTokenCredential?): Map<String, String?> = mapOf(
+    "email" to credential?.id,
+    "idToken" to credential?.idToken,
+    "displayName" to credential?.displayName,
+    "familyName" to credential?.familyName,
+    "givenName" to credential?.givenName,
+    "profilePictureUri" to credential?.profilePictureUri?.toString(),
+    "phoneNumber" to credential?.phoneNumber,
+    "type" to credential?.type
+  )
+
+  /** Builds `{type, passwordCredentials?, googleCredentials?, publicKeyCredentials?}` as real nested JSON. */
+  private fun credentialResponseJson(response: CredentialManagerResponse): String {
+    val json = JsonObject()
+    json.addProperty("type", response.type.toString())
+    response.passwordCredentials?.let { json.add("passwordCredentials", gson.toJsonTree(it)) }
+    response.googleCredentials?.let { json.add("googleCredentials", gson.toJsonTree(googleResponse(it))) }
+    response.publicKeyCredentials?.let { json.add("publicKeyCredentials", JsonParser.parseString(it)) }
+    return gson.toJson(json)
   }
 
   companion object {
